@@ -125,7 +125,7 @@ class ImportServiceTest extends ControlPlaneTestBase {
   @ParameterizedTest(name = "for import type {0}")
   @EnumSource(
       value = TypeEnum.class,
-      names = {"RAWLSJSON"},
+      names = {"RAWLSJSON", "PFBMANIFEST"},
       mode = Mode.EXCLUDE)
   void createSchedulableValues(TypeEnum importType) {
     UUID jobId = UUID.randomUUID();
@@ -164,7 +164,7 @@ class ImportServiceTest extends ControlPlaneTestBase {
   @ParameterizedTest(name = "for import type {0}")
   @EnumSource(
       value = TypeEnum.class,
-      names = {"RAWLSJSON"},
+      names = {"RAWLSJSON", "PFBMANIFEST"},
       mode = Mode.EXCLUDE)
   void persistsJobAsQueued(TypeEnum importType) {
     // schedulerDao.schedule(), which returns void, returns successfully
@@ -187,7 +187,7 @@ class ImportServiceTest extends ControlPlaneTestBase {
   @ParameterizedTest(name = "for import type {0}")
   @EnumSource(
       value = TypeEnum.class,
-      names = {"RAWLSJSON"},
+      names = {"RAWLSJSON", "PFBMANIFEST"},
       mode = Mode.EXCLUDE)
   void addsJobToScheduler(TypeEnum importType) {
     // schedulerDao.schedule(), which returns void, returns successfully
@@ -218,7 +218,7 @@ class ImportServiceTest extends ControlPlaneTestBase {
   @ParameterizedTest(name = "for import type {0}")
   @EnumSource(
       value = TypeEnum.class,
-      names = {"RAWLSJSON"},
+      names = {"RAWLSJSON", "PFBMANIFEST"},
       mode = Mode.EXCLUDE)
   void failsJobIfSchedulingFails(TypeEnum importType) {
     // schedulerDao.schedule(), which returns void, returns successfully

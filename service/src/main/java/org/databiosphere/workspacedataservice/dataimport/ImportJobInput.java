@@ -51,6 +51,8 @@ public abstract class ImportJobInput implements JobInput, Serializable {
       case PFB -> PfbJobInput.from(importRequest);
       case RAWLSJSON -> RawlsJsonJobInput.from(importRequest);
       case TDRMANIFEST -> TdrManifestJobInput.from(importRequest);
+      // todo case PFBMANIFEST -> throw ImportService.pfbManifestImportNotSupported();
+      default -> null;
     };
   }
 

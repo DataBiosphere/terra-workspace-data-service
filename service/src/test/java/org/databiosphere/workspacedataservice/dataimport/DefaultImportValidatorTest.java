@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
@@ -457,5 +458,78 @@ class DefaultImportValidatorTest extends ControlPlaneTestBase {
     userResourcesResponse.setPublic(publicRolesAndActions);
 
     return userResourcesResponse;
+  }
+
+  // validateImportUrl: the URL-only checks shared with PFB manifest validation
+
+  // PFBMANIFEST allows https only, so it doubles as the "https only" case
+  private static final TypeEnum HTTPS_ONLY = TypeEnum.PFBMANIFEST;
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "https://pdc-pfb-files.s3.amazonaws.com/exports/manifest.json?X-Amz-Signature=abc",
+        "https://storage.googleapis.com/datarepo-a1b2c3d4-snapshot-export-bucket/manifest.json"
+      })
+  void validateImportUrlAllowsConfiguredHostsAndSources(String url) {
+    assertDoesNotThrow(() -> importValidator.validateImportUrl(URI.create(url), HTTPS_ONLY));
+  }
+
+  @Test
+  void validateImportUrlRejectsUnlistedHost() {
+    ValidationException err =
+        assertThrows(
+            ValidationException.class,
+            () ->
+                importValidator.validateImportUrl(
+                    URI.create("https://evil.example.com/manifest.json"), HTTPS_ONLY));
+    assertEquals("Files may not be imported from evil.example.com.", err.getMessage());
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "http://pdc-pfb-files.s3.amazonaws.com/manifest.json",
+        "drs://repo-prod.prod.sagebase.org/file",
+        "gs://test-bucket/to-cwds/manifest.json"
+      })
+  void validateImportUrlRejectsUnsupportedSchemes(String url) {
+    URI uri = URI.create(url);
+    ValidationException err =
+        assertThrows(
+            ValidationException.class, () -> importValidator.validateImportUrl(uri, HTTPS_ONLY));
+    assertEquals(
+        "Files may not be imported from %s URLs.".formatted(uri.getScheme()), err.getMessage());
+  }
+
+  @Test
+  void validateImportUrlRejectsRelativeUrl() {
+    ValidationException err =
+        assertThrows(
+            ValidationException.class,
+            () -> importValidator.validateImportUrl(URI.create("/manifest.json"), HTTPS_ONLY));
+    assertEquals("Invalid import URL.", err.getMessage());
+  }
+
+  @Test
+  void validateImportUrlUsesTheSchemesOfTheImportType() {
+    // PFB allows drs; PFBMANIFEST does not
+    URI drs = URI.create("drs://repo-prod.prod.sagebase.org/file");
+    assertDoesNotThrow(() -> importValidator.validateImportUrl(drs, TypeEnum.PFB));
+    assertThrows(
+        ValidationException.class,
+        () -> importValidator.validateImportUrl(drs, TypeEnum.PFBMANIFEST));
+  }
+
+  @Test
+  void validateImportUrlNeverTouchesAWorkspace() {
+    // "protected.pfb" and "authdomain.pfb" sources carry workspace requirements; the URL-only
+    // check must neither enforce nor apply them
+    importValidator.validateImportUrl(
+        URI.create("https://files.terra.bio/protected.pfb"), HTTPS_ONLY);
+    importValidator.validateImportUrl(
+        URI.create("https://files.terra.bio/authdomain.pfb"), HTTPS_ONLY);
+
+    verifyNoInteractions(protectedDataSupport, samDao);
   }
 }
