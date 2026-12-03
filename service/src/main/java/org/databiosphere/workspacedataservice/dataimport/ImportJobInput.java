@@ -7,6 +7,7 @@ import java.io.Serializable;
 import java.net.URI;
 import java.util.Objects;
 import org.databiosphere.workspacedataservice.dataimport.pfb.PfbJobInput;
+import org.databiosphere.workspacedataservice.dataimport.pfbmanifest.PfbManifestJobInput;
 import org.databiosphere.workspacedataservice.dataimport.rawlsjson.RawlsJsonJobInput;
 import org.databiosphere.workspacedataservice.dataimport.tdr.TdrManifestJobInput;
 import org.databiosphere.workspacedataservice.generated.ImportRequestServerModel;
@@ -25,6 +26,7 @@ import org.databiosphere.workspacedataservice.shared.model.job.JobInput;
     visible = true)
 @JsonSubTypes({
   @Type(value = PfbJobInput.class, name = "PFB"),
+  @Type(value = PfbManifestJobInput.class, name = "PFBMANIFEST"),
   @Type(value = RawlsJsonJobInput.class, name = "RAWLSJSON"),
   @Type(value = TdrManifestJobInput.class, name = "TDRMANIFEST"),
 })
@@ -51,8 +53,7 @@ public abstract class ImportJobInput implements JobInput, Serializable {
       case PFB -> PfbJobInput.from(importRequest);
       case RAWLSJSON -> RawlsJsonJobInput.from(importRequest);
       case TDRMANIFEST -> TdrManifestJobInput.from(importRequest);
-      // todo case PFBMANIFEST -> throw ImportService.pfbManifestImportNotSupported();
-      default -> null;
+      case PFBMANIFEST -> PfbManifestJobInput.from(importRequest);
     };
   }
 

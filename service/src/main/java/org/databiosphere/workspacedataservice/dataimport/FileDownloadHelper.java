@@ -2,6 +2,7 @@ package org.databiosphere.workspacedataservice.dataimport;
 
 import com.google.common.collect.HashMultimap;
 import com.google.common.collect.Multimap;
+import com.google.common.collect.Multimaps;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -60,7 +61,8 @@ public class FileDownloadHelper {
   /** For tests: supply the retry policy directly. */
   FileDownloadHelper(String dirName, RetryTemplate retryTemplate) throws IOException {
     this.tempFileDir = Files.createTempDirectory(dirName, permissions);
-    this.fileMap = HashMultimap.create();
+    // synchronized: a PFB manifest import downloads several files at once
+    this.fileMap = Multimaps.synchronizedSetMultimap(HashMultimap.create());
     this.retryTemplate = retryTemplate;
   }
 

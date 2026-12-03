@@ -15,6 +15,7 @@ import org.databiosphere.workspacedataservice.dao.SchedulerDao;
 import org.databiosphere.workspacedataservice.dataimport.ImportJobInput;
 import org.databiosphere.workspacedataservice.dataimport.ImportValidator;
 import org.databiosphere.workspacedataservice.dataimport.pfb.PfbSchedulable;
+import org.databiosphere.workspacedataservice.dataimport.pfbmanifest.PfbManifestSchedulable;
 import org.databiosphere.workspacedataservice.dataimport.rawlsjson.RawlsJsonSchedulable;
 import org.databiosphere.workspacedataservice.dataimport.tdr.TdrManifestSchedulable;
 import org.databiosphere.workspacedataservice.generated.GenericJobServerModel;
@@ -130,9 +131,8 @@ public class ImportService {
       case RAWLSJSON -> new RawlsJsonSchedulable(jobId.toString(), "RAWLSJSON import", arguments);
       case TDRMANIFEST ->
           new TdrManifestSchedulable(jobId.toString(), "TDR manifest import", arguments);
-      // TODO case PFBMANIFEST -> throw PfbManifestSchedulable(jobId.toString(), "Mulitple PFB
-      // import", arguments);
-      default -> null;
+      case PFBMANIFEST ->
+          new PfbManifestSchedulable(jobId.toString(), "PFB manifest import", arguments);
     };
   }
 }

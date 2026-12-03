@@ -142,6 +142,8 @@ public class DataImportProperties {
   /** Bound from {@code twds.data-import.pfb-manifest.*}. */
   public static class PfbManifestConfig {
     private int httpTimeoutSeconds = 30;
+    private int maxParallelDownloads = 10;
+    private boolean deleteTempFoldersOnStartup = true;
 
     /** Connect and request timeout for reading the manifest. */
     public int getHttpTimeoutSeconds() {
@@ -150,6 +152,27 @@ public class DataImportProperties {
 
     public void setHttpTimeoutSeconds(int httpTimeoutSeconds) {
       this.httpTimeoutSeconds = httpTimeoutSeconds;
+    }
+
+    /** How many of a manifest's PFBs one import job downloads at once. */
+    public int getMaxParallelDownloads() {
+      return maxParallelDownloads;
+    }
+
+    public void setMaxParallelDownloads(int maxParallelDownloads) {
+      this.maxParallelDownloads = maxParallelDownloads;
+    }
+
+    /**
+     * Whether to delete the temporary folders that PFB manifest imports left behind, when the
+     * application starts.
+     */
+    public boolean isDeleteTempFoldersOnStartup() {
+      return deleteTempFoldersOnStartup;
+    }
+
+    public void setDeleteTempFoldersOnStartup(boolean deleteTempFoldersOnStartup) {
+      this.deleteTempFoldersOnStartup = deleteTempFoldersOnStartup;
     }
   }
 
