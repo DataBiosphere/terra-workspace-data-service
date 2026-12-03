@@ -119,52 +119,21 @@ public class PfbQuartzJob extends QuartzJob {
 
     ImportDetails details = importDetailsRetriever.fetch(jobId, jobData, PrefixStrategy.PFB);
 
-    // Early PFB content inspection to determine if auth domains should be applied
-    // This is HTTP connection #0 to the PFB.
-    logger.info("Inspecting PFB content for auth domain requirements...");
-    Set<UUID> snapshotIds = withPfbStream(uri, this::findSnapshots);
-    logger.info("Found {} unique snapshot IDs in PFB", snapshotIds.size());
-    boolean hasNresConsent = false;
-    if (snapshotIds.isEmpty()) {
-      hasNresConsent = withPfbStream(uri, this::hasNresConsentGroup);
-      logger.info("NRES consent group present in PFB: {}", hasNresConsent);
-    }
-    ImportRequirements requirements = importRequirementsFactory.getRequirementsForImport(uri);
-
-    // If we skipped auth domains earlier, but now there is neither an NRES consent group nor any
-    // snapshots,
-    // apply the configured auth domains now.
-    if (!requirements.requiredAuthDomainGroups().isEmpty()
-        && !requirements.alwaysApplyAuthDomains()
-        && snapshotIds.isEmpty()
-        && !hasNresConsent) {
-      logger.info("Applying auth domain groups based on PFB content analysis...");
-      protectedDataSupport.addAuthDomainGroupsToWorkspace(
-          details.workspaceId(), requirements.requiredAuthDomainGroups());
-    }
-
-    // Find all the snapshot ids in the PFB, then create or verify references from the
-    // workspace to the snapshot for each of those snapshot ids.
-    // This will throw an exception if there are policy conflicts between the workspace
-    // and the snapshots.
-    //
-    // This is HTTP connection #1 to the PFB (reusing snapshotIds from earlier).
-    logger.info("Linking snapshots...");
-    linkSnapshots(snapshotIds, details.workspaceId());
+    // HTTP connections #0 and #1 to the PFB: auth domains and snapshot links.
+    applyImportRequirements(uri.toString(), uri, details.workspaceId());
 
     // Import all the tables and rows inside the PFB.
     try (RecordSink recordSink = recordSinkFactory.buildRecordSink(details)) {
       // This is HTTP connection #2 to the PFB.
       logger.info("Importing tables and rows from this PFB...");
-      BatchWriteResult result =
-          withPfbStream(uri, stream -> importTables(stream, recordSink, BASE_ATTRIBUTES));
+      BatchWriteResult result = importPfb(uri.toString(), recordSink, BASE_ATTRIBUTES);
 
       // This is HTTP connection #3 to the PFB.
       logger.info("Updating tables and rows from this PFB with relations...");
       // TODO: merging batch results may have unexpected behavior until BatchWriteResult can
       //   group its merged results under import mode; most notably, relations will be double
       //   counted
-      result.merge(withPfbStream(uri, stream -> importTables(stream, recordSink, RELATIONS)));
+      result.merge(importPfb(uri.toString(), recordSink, RELATIONS));
       // complete the RecordSink
 
       importMetrics
@@ -178,6 +147,77 @@ public class PfbQuartzJob extends QuartzJob {
     }
 
     // TODO(AJ-1453): save the result of importTables and persist them to the job
+  }
+
+  /**
+   * Translate one PFB into records and write them to a {@link RecordSink} the caller opened and
+   * will close. Reads the whole PFB once, so a two-pass import calls this twice: first with {@link
+   * ImportMode#BASE_ATTRIBUTES}, then with {@link ImportMode#RELATIONS}, because a relation can
+   * only point at a record that already exists.
+   *
+   * <p>A batch import calls this for every PFB in the batch, into one sink.
+   *
+   * @param pfbLocation a signed URL to the PFB, or the path of a PFB already downloaded to local
+   *     disk
+   * @param recordSink where the records go; this method neither closes it nor calls {@link
+   *     RecordSink#success()}
+   * @param importMode which pass to run
+   * @return how many records of each type were written
+   */
+  protected BatchWriteResult importPfb(
+      String pfbLocation, RecordSink recordSink, ImportMode importMode) {
+    return withPfbStream(pfbLocation, stream -> importTables(stream, recordSink, importMode));
+  }
+
+  /**
+   * The per-PFB access check: inspect the PFB's contents for snapshot ids and an NRES consent
+   * group, apply the configured auth domains to the workspace when the contents call for it, then
+   * link the workspace to every snapshot the PFB names. Throws if the workspace's policies conflict
+   * with a snapshot's.
+   *
+   * <p>A batch import calls this once for every PFB in the batch.
+   *
+   * @param pfbLocation where to read the PFB: a signed URL, or the path of a PFB already downloaded
+   *     to local disk
+   * @param sourceUrl the URL the PFB came from. The configured import sources are matched against
+   *     this URL, never against a local path, so a downloaded PFB gets the same requirements as one
+   *     read straight from its URL.
+   * @param workspaceId the destination workspace
+   */
+  protected void applyImportRequirements(
+      String pfbLocation, URI sourceUrl, WorkspaceId workspaceId) {
+    // Early PFB content inspection to determine if auth domains should be applied
+    // This is HTTP connection #0 to the PFB.
+    logger.info("Inspecting PFB content for auth domain requirements...");
+    Set<UUID> snapshotIds = withPfbStream(pfbLocation, this::findSnapshots);
+    logger.info("Found {} unique snapshot IDs in PFB", snapshotIds.size());
+    boolean hasNresConsent = false;
+    if (snapshotIds.isEmpty()) {
+      hasNresConsent = withPfbStream(pfbLocation, this::hasNresConsentGroup);
+      logger.info("NRES consent group present in PFB: {}", hasNresConsent);
+    }
+    ImportRequirements requirements = importRequirementsFactory.getRequirementsForImport(sourceUrl);
+
+    // If we skipped auth domains earlier, but now there is neither an NRES consent group nor any
+    // snapshots,
+    // apply the configured auth domains now.
+    if (!requirements.requiredAuthDomainGroups().isEmpty()
+        && !requirements.alwaysApplyAuthDomains()
+        && snapshotIds.isEmpty()
+        && !hasNresConsent) {
+      logger.info("Applying auth domain groups based on PFB content analysis...");
+      protectedDataSupport.addAuthDomainGroupsToWorkspace(
+          workspaceId, requirements.requiredAuthDomainGroups());
+    }
+
+    // Find all the snapshot ids in the PFB, then create or verify references from the
+    // workspace to the snapshot for each of those snapshot ids.
+    // This will throw an exception if there are policy conflicts between the workspace
+    // and the snapshots.
+    //
+    // This is HTTP connection #1 to the PFB (reusing snapshotIds from earlier).
+    logger.info("Linking snapshots...");
+    linkSnapshots(snapshotIds, workspaceId);
   }
 
   /**
@@ -196,8 +236,19 @@ public class PfbQuartzJob extends QuartzJob {
    * @param consumer code to execute against the PFB's contents
    */
   <T> T withPfbStream(URI uri, PfbStreamConsumer<T> consumer) {
+    return withPfbStream(uri.toString(), consumer);
+  }
+
+  /**
+   * As {@link #withPfbStream(URI, PfbStreamConsumer)}, for a PFB at a URL or at a local file path;
+   * the PFB library reads either.
+   *
+   * @param pfbLocation a URL to the PFB, or the path of a PFB on local disk
+   * @param consumer code to execute against the PFB's contents
+   */
+  <T> T withPfbStream(String pfbLocation, PfbStreamConsumer<T> consumer) {
     try (DataFileStream<GenericRecord> dataStream =
-        PfbReader.getGenericRecordsStream(uri.toString())) {
+        PfbReader.getGenericRecordsStream(pfbLocation)) {
       return consumer.run(dataStream);
     } catch (Exception e) {
       throw new PfbParsingException("Error processing PFB: " + e.getMessage(), e);
