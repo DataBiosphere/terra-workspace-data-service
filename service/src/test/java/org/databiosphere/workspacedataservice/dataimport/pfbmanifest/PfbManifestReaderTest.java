@@ -127,6 +127,8 @@ class PfbManifestReaderTest {
       strings = {
         "[\"" + PART_1 + "\", \"" + PART_2 + "\"]",
         "[{\"url\": \"" + PART_1 + "\"}, {\"url\": \"" + PART_2 + "\"}]",
+        "[{\"signed_url\": \"" + PART_1 + "\"}, {\"signed_url\": \"" + PART_2 + "\"}]",
+        "{\"files\": [{\"signed_url\": \"" + PART_1 + "\"}, {\"url\": \"" + PART_2 + "\"}]}",
         "{\"urls\": [\"" + PART_1 + "\", \"" + PART_2 + "\"]}",
         "{\"files\": [{\"url\": \"" + PART_1 + "\"}, {\"url\": \"" + PART_2 + "\"}]}",
         "{\"pfbs\": [\"" + PART_1 + "\", \"" + PART_2 + "\"]}",
@@ -139,6 +141,61 @@ class PfbManifestReaderTest {
   @Test
   void acceptsSingleUrlObject() {
     assertThat(readWith("{\"url\": \"" + PART_1 + "\"}")).containsExactly(URI.create(PART_1));
+  }
+
+  @Test
+  void acceptsSingleSignedUrlObject() {
+    assertThat(readWith("{\"signed_url\": \"" + PART_1 + "\"}"))
+        .containsExactly(URI.create(PART_1));
+  }
+
+  @Test
+  void readsGen3ExportManifest() {
+    // Provided by Gen3
+    // Example PFB Manifest JSON file: extra fields per entry, URL in signed_url, and the
+    // same file may be listed more than once (under different dataset GUIDs)
+    String body =
+        """
+        [
+          {
+            "guid": "dg.4503/01e03e32-6432-4624-bed4-5c47e51ea24b",
+            "name": "Test 100 Files PFB",
+            "type": "GA4GH_DRS",
+            "description": "PFB with 100 unique files",
+            "dataset_guid": "phs000166.v2.p1.c1",
+            "display_name": "Test 100 Files PFB",
+            "signed_url": "%s"
+          },
+          {
+            "guid": "dg.4503/0ebdac1e-efea-4178-9514-a817dde3b38c",
+            "name": "Test Open Access Datasets PFB",
+            "type": "GA4GH_DRS",
+            "description": "PFB of all open access datasets",
+            "dataset_guid": "phs000007.v31.p12.c2",
+            "display_name": "Test Open Access Datasets PFB",
+            "signed_url": "%s"
+          },
+          {
+            "guid": "dg.4503/9b0c89c0-02a5-4271-9b3e-d8a4acf8efb0",
+            "name": "Test 100 Files PFB",
+            "type": "GA4GH_DRS",
+            "description": "PFB with 100 unique files",
+            "dataset_guid": "phs000007.v31.p12.c1",
+            "display_name": "Test 100 Files PFB",
+            "signed_url": "%s"
+          }
+        ]
+        """
+            .formatted(PART_1, PART_2, PART_1);
+
+    assertThat(readWith(body))
+        .containsExactly(URI.create(PART_1), URI.create(PART_2), URI.create(PART_1));
+  }
+
+  @Test
+  void prefersSignedUrlOverUrl() {
+    String body = "[{\"url\": \"" + PART_2 + "\", \"signed_url\": \"" + PART_1 + "\"}]";
+    assertThat(readWith(body)).containsExactly(URI.create(PART_1));
   }
 
   // ---- rejected content ----
@@ -175,7 +232,15 @@ class PfbManifestReaderTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"5", "{\"href\": \"x\"}", "null", "{\"url\": 7}"})
+  @ValueSource(
+      strings = {
+        "5",
+        "{\"href\": \"x\"}",
+        "null",
+        "{\"url\": 7}",
+        "{\"signed_url\": null}",
+        "{\"guid\": \"dg.4503/x\", \"name\": \"No URL\"}"
+      })
   void rejectsEntryWithoutUrlByPosition(String badEntry) {
     ValidationException e = failWith(Reply.of(200, "[\"" + PART_1 + "\", " + badEntry + "]"));
     assertThat(e.getMessage()).isEqualTo("Manifest entry 2 has no URL.");

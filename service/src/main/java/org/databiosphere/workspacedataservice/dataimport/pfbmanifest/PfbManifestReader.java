@@ -26,6 +26,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.lang.Nullable;
 import org.springframework.retry.support.RetryTemplate;
 import org.springframework.stereotype.Component;
 
@@ -33,9 +34,27 @@ import org.springframework.stereotype.Component;
  * Reads a PFB manifest from its pre-signed URL into memory and returns the PFB URLs it lists, in
  * manifest order. The manifest is never written to disk.
  *
- * <p>Accepted shapes, matching what Terra UI accepts: a JSON array of URL strings or of objects
- * with a {@code url} string; an object whose {@code urls}, {@code files}, {@code sources} or {@code
- * pfbs} field holds such an array; or a single object with a {@code url} string.
+ * <p>Accepted shapes: a JSON array of URL strings or of objects holding a URL; an object whose
+ * {@code urls}, {@code files}, {@code sources} or {@code pfbs} field holds such an array; or a
+ * single object holding a URL. An object holds its URL in {@code signed_url} (the field a Gen3 PFB
+ * export manifest uses) or in {@code url}; when both are present, {@code signed_url} is used. Other
+ * fields of an entry, such as Gen3's {@code guid}, {@code name} and {@code dataset_guid}, are
+ * ignored.
+ *
+ * <p>A Gen3 export manifest json file looks like this (signatures excluded):
+ *
+ * <pre>{@code
+ * [
+ *   {
+ *     "guid": "dg.4503/01e03e32-...",
+ *     "name": "Test 100 Files PFB",
+ *     "type": "GA4GH_DRS",
+ *     "dataset_guid": "phs000166.v2.p1.c1",
+ *     "signed_url": "https://<bucket>.s3.amazonaws.com/.../data100.avro?X-Amz-..."
+ *   },
+ *   ...
+ * ]
+ * }</pre>
  *
  * <p>Transient failures (I/O errors, timeouts, HTTP 408, 429 and 5xx) are retried with exponential
  * backoff, using the same {@code rest.retry.*} settings as cWDS's other outbound calls. Any other
@@ -49,6 +68,10 @@ import org.springframework.stereotype.Component;
 public class PfbManifestReader {
   private static final Logger LOGGER = LoggerFactory.getLogger(PfbManifestReader.class);
   private static final List<String> LIST_FIELDS = List.of("urls", "files", "sources", "pfbs");
+
+  /** The fields an entry object may hold its URL in, in order of preference. */
+  private static final List<String> URL_FIELDS = List.of("signed_url", "url");
+
   private static final Set<Integer> RETRYABLE_STATUSES = Set.of(408, 429, 500, 502, 503, 504);
 
   private final PfbManifestConfig config;
@@ -201,7 +224,7 @@ public class PfbManifestReader {
           return items;
         }
       }
-      if (root.has("url")) {
+      if (URL_FIELDS.stream().anyMatch(root::has)) {
         return JsonNodeFactory.instance.arrayNode().add(root);
       }
       return JsonNodeFactory.instance.arrayNode();
@@ -213,7 +236,7 @@ public class PfbManifestReader {
    * @param position the entry's 1-based position in the manifest, used in error messages
    */
   private static URI toUri(JsonNode item, int position) {
-    JsonNode value = item.isObject() ? item.get("url") : item;
+    JsonNode value = item.isObject() ? urlFieldOf(item) : item;
     if (value == null || !value.isTextual()) {
       // never echo the entry: a malformed manifest can still carry signed URLs
       throw new ValidationException("Manifest entry %d has no URL.".formatted(position));
@@ -223,6 +246,12 @@ public class PfbManifestReader {
     } catch (URISyntaxException e) {
       throw new ValidationException("Manifest entry %d is not a valid URL.".formatted(position));
     }
+  }
+
+  /** The entry's URL field: the first of {@link #URL_FIELDS} it has, or null if it has none. */
+  @Nullable
+  private static JsonNode urlFieldOf(JsonNode item) {
+    return URL_FIELDS.stream().filter(item::has).findFirst().map(item::get).orElse(null);
   }
 
   /** A failure worth retrying: an I/O error, a timeout, or HTTP 408, 429 or 5xx. */
