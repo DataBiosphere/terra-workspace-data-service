@@ -613,8 +613,8 @@ components:
           type: string
           enum: [ PFB, PFBMANIFEST, RAWLSJSON, TDRMANIFEST ]
           description: >
-            format of file to import. PFBMANIFEST is a manifest JSON listing several PFB files;
-            it can be validated but not yet imported.
+            format of file to import. PFBMANIFEST is a manifest JSON listing several PFB files,
+            all imported as one job.
         url:
           type: string
           format: uri
