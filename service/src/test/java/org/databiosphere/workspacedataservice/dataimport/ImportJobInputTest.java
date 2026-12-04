@@ -33,7 +33,10 @@ class ImportJobInputTest extends ControlPlaneTestBase {
   @Autowired ObjectMapper objectMapper;
 
   @ParameterizedTest(name = "with type {0}")
-  @EnumSource(ImportRequestServerModel.TypeEnum.class)
+  @EnumSource(
+      value = ImportRequestServerModel.TypeEnum.class,
+      names = {"PFBMANIFEST"}, // excluded until the PFB manifest batch job exists
+      mode = EnumSource.Mode.EXCLUDE)
   void from(ImportRequestServerModel.TypeEnum type) throws URISyntaxException {
     URI testUri = new URI("https://example.com/?rand=" + RandomStringUtils.randomAlphanumeric(10));
     ImportRequestServerModel importRequest = new ImportRequestServerModel(type, testUri);

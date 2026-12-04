@@ -130,6 +130,9 @@ public class ImportService {
       case RAWLSJSON -> new RawlsJsonSchedulable(jobId.toString(), "RAWLSJSON import", arguments);
       case TDRMANIFEST ->
           new TdrManifestSchedulable(jobId.toString(), "TDR manifest import", arguments);
+      // TODO case PFBMANIFEST -> throw PfbManifestSchedulable(jobId.toString(), "Mulitple PFB
+      // import", arguments);
+      default -> null;
     };
   }
 }
