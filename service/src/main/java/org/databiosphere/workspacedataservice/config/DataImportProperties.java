@@ -23,6 +23,7 @@ public class DataImportProperties {
   private List<ImportSourceConfig> sources;
   private boolean shouldAddImportMetadata = false;
   private boolean connectivityCheckEnabled = false;
+  private PfbManifestConfig pfbManifest = new PfbManifestConfig();
 
   /** Where to write Rawls JSON files after import. */
   @Nullable
@@ -127,6 +128,52 @@ public class DataImportProperties {
 
   public void setConnectivityCheckEnabled(boolean connectivityCheckEnabled) {
     this.connectivityCheckEnabled = connectivityCheckEnabled;
+  }
+
+  /** Settings for importing a manifest JSON that lists several PFB files. */
+  public PfbManifestConfig getPfbManifest() {
+    return pfbManifest;
+  }
+
+  public void setPfbManifest(PfbManifestConfig pfbManifest) {
+    this.pfbManifest = pfbManifest;
+  }
+
+  /** Bound from {@code twds.data-import.pfb-manifest.*}. */
+  public static class PfbManifestConfig {
+    private int httpTimeoutSeconds = 30;
+    private int maxParallelDownloads = 10;
+    private boolean deleteTempFoldersOnStartup = true;
+
+    /** Connect and request timeout for reading the manifest. */
+    public int getHttpTimeoutSeconds() {
+      return httpTimeoutSeconds;
+    }
+
+    public void setHttpTimeoutSeconds(int httpTimeoutSeconds) {
+      this.httpTimeoutSeconds = httpTimeoutSeconds;
+    }
+
+    /** How many of a manifest's PFBs one import job downloads at once. */
+    public int getMaxParallelDownloads() {
+      return maxParallelDownloads;
+    }
+
+    public void setMaxParallelDownloads(int maxParallelDownloads) {
+      this.maxParallelDownloads = maxParallelDownloads;
+    }
+
+    /**
+     * Whether to delete the temporary folders that PFB manifest imports left behind, when the
+     * application starts.
+     */
+    public boolean isDeleteTempFoldersOnStartup() {
+      return deleteTempFoldersOnStartup;
+    }
+
+    public void setDeleteTempFoldersOnStartup(boolean deleteTempFoldersOnStartup) {
+      this.deleteTempFoldersOnStartup = deleteTempFoldersOnStartup;
+    }
   }
 
   /** Dictates the sink where BatchWriteService should write records after import. */

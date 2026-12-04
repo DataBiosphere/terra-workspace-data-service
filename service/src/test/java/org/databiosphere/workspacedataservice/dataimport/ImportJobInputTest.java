@@ -16,6 +16,8 @@ import org.apache.commons.lang3.RandomStringUtils;
 import org.databiosphere.workspacedataservice.common.ControlPlaneTestBase;
 import org.databiosphere.workspacedataservice.dataimport.pfb.PfbImportOptions;
 import org.databiosphere.workspacedataservice.dataimport.pfb.PfbJobInput;
+import org.databiosphere.workspacedataservice.dataimport.pfbmanifest.PfbManifestImportOptions;
+import org.databiosphere.workspacedataservice.dataimport.pfbmanifest.PfbManifestJobInput;
 import org.databiosphere.workspacedataservice.dataimport.rawlsjson.RawlsJsonImportOptions;
 import org.databiosphere.workspacedataservice.dataimport.rawlsjson.RawlsJsonJobInput;
 import org.databiosphere.workspacedataservice.dataimport.tdr.TdrManifestImportOptions;
@@ -80,6 +82,9 @@ class ImportJobInputTest extends ControlPlaneTestBase {
                 new TdrManifestImportOptions(true))),
         Arguments.of(
             new PfbJobInput(URI.create("https://example.com/file.pfb"), new PfbImportOptions())),
+        Arguments.of(
+            new PfbManifestJobInput(
+                URI.create("https://example.com/manifest.json"), new PfbManifestImportOptions())),
         Arguments.of(
             new RawlsJsonJobInput(
                 URI.create("gs://test-bucket/entities.json"), new RawlsJsonImportOptions(true))),

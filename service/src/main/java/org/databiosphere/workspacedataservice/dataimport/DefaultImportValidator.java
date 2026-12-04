@@ -30,6 +30,7 @@ public class DefaultImportValidator implements ImportValidator {
   private static final Map<TypeEnum, Set<String>> SUPPORTED_URL_SCHEMES_BY_IMPORT_TYPE =
       Map.of(
           TypeEnum.PFB, Set.of(SCHEME_HTTPS, SCHEME_DRS),
+          TypeEnum.PFBMANIFEST, Set.of(SCHEME_HTTPS),
           TypeEnum.RAWLSJSON, Set.of(SCHEME_GS),
           TypeEnum.TDRMANIFEST, Set.of(SCHEME_HTTPS));
   private final Map<String, Set<Pattern>> allowedHostsByScheme;
@@ -76,29 +77,45 @@ public class DefaultImportValidator implements ImportValidator {
     this.connectivityChecker = connectivityChecker;
   }
 
-  private Set<Pattern> getAllowedHosts(ImportRequestServerModel importRequest) {
-    return allowedHostsByScheme.get(importRequest.getUrl().getScheme());
-  }
-
+  /**
+   * Validates an import request against its destination workspace: the URL checks of {@link
+   * #validateImportUrl}, plus the checks that need the workspace (RAWLSJSON path, protected and
+   * private workspace requirements, auth domains).
+   */
+  @Override
   public void validateImport(
       ImportRequestServerModel importRequest, WorkspaceId destinationWorkspaceId) {
     TypeEnum importType = importRequest.getType();
-    Set<String> schemesSupportedForImportType =
+
+    // Calls the same validator w/o the workspace id
+    validateImportUrl(importRequest.getUrl(), importType);
+
+    if (importType == TypeEnum.RAWLSJSON) {
+      validatePathBelongsToWorkspace(importRequest.getUrl().getPath(), destinationWorkspaceId);
+    }
+    validateDestinationWorkspace(importRequest, destinationWorkspaceId);
+  }
+
+  /**
+   * URL-only checks, shared by every import and by the validate route: the URL is absolute, uses a
+   * scheme supported for the import type, matches an allowed host or a configured source pattern,
+   * and (when enabled) is reachable. Does not require a workspace.
+   */
+  @Override
+  public void validateImportUrl(URI importUrl, TypeEnum importType) {
+    Set<String> supportedSchemes =
         SUPPORTED_URL_SCHEMES_BY_IMPORT_TYPE.getOrDefault(importType, emptySet());
-
-    URI importUrl = importRequest.getUrl();
-
     if (!importUrl.isAbsolute()) {
       throw new ValidationException("Invalid import URL.");
     }
 
     String urlScheme = importUrl.getScheme();
-    if (!schemesSupportedForImportType.contains(urlScheme)) {
+    if (!supportedSchemes.contains(urlScheme)) {
       throw new ValidationException("Files may not be imported from %s URLs.".formatted(urlScheme));
     }
 
     boolean isHostAllowed =
-        getAllowedHosts(importRequest).stream()
+        allowedHostsByScheme.getOrDefault(urlScheme, emptySet()).stream()
             .anyMatch(allowedHost -> allowedHost.matcher(importUrl.getHost()).matches());
 
     boolean isUrlAllowed =
@@ -111,11 +128,6 @@ public class DefaultImportValidator implements ImportValidator {
       throw new ValidationException(
           "Files may not be imported from %s.".formatted(importUrl.getHost()));
     }
-
-    if (importType == TypeEnum.RAWLSJSON) {
-      validatePathBelongsToWorkspace(importRequest.getUrl().getPath(), destinationWorkspaceId);
-    }
-    validateDestinationWorkspace(importRequest, destinationWorkspaceId);
 
     try {
       connectivityChecker.validateConnectivity(importUrl);

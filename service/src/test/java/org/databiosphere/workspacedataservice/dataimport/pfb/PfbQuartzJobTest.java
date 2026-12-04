@@ -1,5 +1,6 @@
 package org.databiosphere.workspacedataservice.dataimport.pfb;
 
+import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
 import static org.databiosphere.workspacedataservice.TestTags.SLOW;
 import static org.databiosphere.workspacedataservice.dataimport.pfb.PfbTestUtils.stubJobContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -8,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -15,6 +18,9 @@ import static org.mockito.Mockito.when;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -24,9 +30,12 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.databiosphere.workspacedataservice.common.ControlPlaneTestBase;
 import org.databiosphere.workspacedataservice.config.DataImportProperties;
+import org.databiosphere.workspacedataservice.config.DataImportProperties.ImportSourceConfig;
 import org.databiosphere.workspacedataservice.dao.JobDao;
 import org.databiosphere.workspacedataservice.dataimport.protecteddatasupport.ProtectedDataSupport;
 import org.databiosphere.workspacedataservice.rawls.RawlsClient;
+import org.databiosphere.workspacedataservice.recordsink.RecordSink;
+import org.databiosphere.workspacedataservice.recordsource.RecordSource.ImportMode;
 import org.databiosphere.workspacedataservice.service.BatchWriteService;
 import org.databiosphere.workspacedataservice.service.CollectionService;
 import org.databiosphere.workspacedataservice.service.model.BatchWriteResult;
@@ -392,5 +401,64 @@ class PfbQuartzJobTest extends ControlPlaneTestBase {
     verify(protectedDataSupport, times(0)).addAuthDomainGroupsToWorkspace(any(), any());
 
     verify(jobDao).running(jobId);
+  }
+
+  // ---- shared methods a batch import reuses ----
+
+  @Test
+  void importPfbReadsALocalFileIntoTheCallersSink() throws IOException {
+    Path localPfb = Files.createTempFile("pfb-", ".avro");
+    try {
+      Files.copy(minimalDataAvroResource.getInputStream(), localPfb, REPLACE_EXISTING);
+      RecordSink callersSink = mock(RecordSink.class);
+      BatchWriteResult written = BatchWriteResult.empty();
+      written.increaseCount(RecordType.valueOf("fooType"), 7);
+      when(batchWriteService.batchWrite(any(), any(), any(), any())).thenReturn(written);
+
+      BatchWriteResult result =
+          testSupport
+              .buildPfbQuartzJob()
+              .importPfb(localPfb.toString(), callersSink, ImportMode.BASE_ATTRIBUTES);
+
+      assertEquals(7, result.getTotalUpdatedCount());
+      // records went to the sink the caller passed in, and the caller still owns it
+      verify(batchWriteService).batchWrite(any(), eq(callersSink), any(), any());
+      verify(callersSink, never()).success();
+      verify(callersSink, never()).close();
+    } finally {
+      Files.deleteIfExists(localPfb);
+    }
+  }
+
+  @Test
+  void applyImportRequirementsMatchesSourcesAgainstTheSourceUrlNotTheLocalPath()
+      throws IOException {
+    // a source whose auth domain is applied only when the PFB has no snapshots and no NRES
+    // consent; minimal_data.avro has neither
+    when(dataImportProperties.getSources())
+        .thenReturn(
+            List.of(
+                new ImportSourceConfig(
+                    /* urls */ List.of(Pattern.compile("^https://special\\.example\\.com/")),
+                    /* requirePrivateWorkspace */ false,
+                    /* requireProtectedDataPolicy */ false,
+                    /* requiredAuthDomainGroups */ List.of("special-auth-domain"),
+                    /* alwaysApplyAuthDomains */ false)));
+    PfbQuartzJob pfbQuartzJob = testSupport.buildPfbQuartzJob();
+    String localPfb = minimalDataAvroResource.getFile().getAbsolutePath();
+    WorkspaceId workspaceId = WorkspaceId.of(UUID.randomUUID());
+
+    // read from local disk, but came from a configured source: the auth domain is applied
+    pfbQuartzJob.applyImportRequirements(
+        localPfb, URI.create("https://special.example.com/export/part-1.avro"), workspaceId);
+    verify(protectedDataSupport)
+        .addAuthDomainGroupsToWorkspace(workspaceId, List.of("special-auth-domain"));
+
+    // the same local file from any other source: nothing is applied
+    WorkspaceId otherWorkspaceId = WorkspaceId.of(UUID.randomUUID());
+    pfbQuartzJob.applyImportRequirements(
+        localPfb, URI.create("https://elsewhere.example.com/part-1.avro"), otherWorkspaceId);
+    verify(protectedDataSupport, never())
+        .addAuthDomainGroupsToWorkspace(eq(otherWorkspaceId), any());
   }
 }

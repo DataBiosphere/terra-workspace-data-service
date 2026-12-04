@@ -163,6 +163,15 @@ twds:
         requireProtectedDataPolicy: false
         requiredAuthDomainGroups:
         alwaysApplyAuthDomains: true
+    # a manifest JSON that lists several PFB files (/import/v1/validate and PFBMANIFEST imports);
+    # these are the defaults. Manifest reads retry with the rest.retry.* settings below.
+    pfb-manifest:
+      http-timeout-seconds: 30
+      # PFBMANIFEST import jobs: how many of the manifest's PFBs to download at once
+      max-parallel-downloads: 10
+      # at startup, delete importPfbManifest-* folders left in the temp directory by imports that
+      # were cut off by a crash or forced shutdown
+      delete-temp-folders-on-startup: true
 
   pg_dump:
     path: ${PGDUMP_PATH:/usr/bin/pg_dump}

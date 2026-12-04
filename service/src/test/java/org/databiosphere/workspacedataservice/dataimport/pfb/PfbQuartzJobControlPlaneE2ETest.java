@@ -32,6 +32,7 @@ import com.google.mu.util.stream.BiStream;
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.Collections;
@@ -39,11 +40,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import org.databiosphere.workspacedataservice.annotations.WithTestObservationRegistry;
 import org.databiosphere.workspacedataservice.common.ControlPlaneTestBase;
 import org.databiosphere.workspacedataservice.dataimport.ImportValidator;
+import org.databiosphere.workspacedataservice.dataimport.pfbmanifest.PfbManifestService;
 import org.databiosphere.workspacedataservice.pubsub.PubSub;
 import org.databiosphere.workspacedataservice.rawls.RawlsClient;
 import org.databiosphere.workspacedataservice.recordsink.RawlsModel.AddListMember;
@@ -112,6 +115,8 @@ class PfbQuartzJobControlPlaneE2ETest extends ControlPlaneTestBase {
   @MockitoBean RawlsClient rawlsClient;
   @MockitoBean WorkspaceService workspaceService;
   @MockitoBean DataTableTypeInspector dataTableTypeInspector;
+  // Mock the manifest service so a PFBMANIFEST import can list file:// PFBs.
+  @MockitoBean PfbManifestService pfbManifestService;
 
   /** ArgumentCaptor for the message passed to {@link PubSub#publishSync(Map)}. */
   @Captor private ArgumentCaptor<Map<String, String>> pubSubMessageCaptor;
@@ -362,6 +367,57 @@ class PfbQuartzJobControlPlaneE2ETest extends ControlPlaneTestBase {
         entities.stream().collect(groupingBy(Entity::entityType, counting()));
 
     assertThat(actualCounts).isEqualTo(expectedCounts);
+  }
+
+  /* a manifest of two PFBs: both land in one blob, sent to Rawls with one Pub/Sub message */
+  @Test
+  @Tag(SLOW)
+  void pfbManifestToRawlsWithOneUpsert() throws JobExecutionException, IOException {
+    // Arrange
+    URI manifestUrl = URI.create("https://example.com/manifest.json");
+    when(pfbManifestService.validateManifest(manifestUrl))
+        .thenReturn(List.of(testAvroWithMultipleBatches.getURI(), minimalDataPfb.getURI()));
+
+    // Act
+    UUID jobId = testSupport.executePfbManifestImportQuartzJob(collectionId, manifestUrl);
+
+    // Assert: one message, one blob
+    assertPubSubMessage(expectedPubSubMessageFor(jobId));
+    assertSingleBlobWritten(rawlsJsonBlobName(jobId));
+    InputStream jsonStream = storage.getBlobContents(rawlsJsonBlobName(jobId));
+    List<Entity> entities = mapper.readValue(jsonStream, new TypeReference<>() {});
+
+    // the blob holds the entities of both PFBs: what each one imports on its own, added up
+    Map<String, Long> expectedCounts =
+        new ImmutableMap.Builder<String, Long>()
+            .put("activities", 3202L) // test.avro, as in pfbToRawlsWithMultipleBatches
+            .put("files", 3202L * 2)
+            .put("donors", 3202L)
+            .put("biosamples", 3202L)
+            .put("datasets", 1L)
+            .put("submitted_aligned_reads", 1L) // minimal-data.pfb
+            .build();
+    Map<String, Long> actualCounts =
+        entities.stream().collect(groupingBy(Entity::entityType, counting()));
+    assertThat(actualCounts).isEqualTo(expectedCounts);
+
+    // every PFB's base attributes are written before any PFB's relations: PFB 2's only entity,
+    // written in the base pass, comes before PFB 1's relation upserts of its files. Were the
+    // passes run per file, PFB 1's relations would come first.
+    int pfb2Entity = indexOfFirst(entities, "submitted_aligned_reads");
+    List<Integer> fileUpserts =
+        IntStream.range(0, entities.size())
+            .filter(i -> entities.get(i).entityType().equals("files"))
+            .boxed()
+            .toList();
+    assertThat(pfb2Entity).isLessThan(fileUpserts.get(3202));
+  }
+
+  private static int indexOfFirst(List<Entity> entities, String entityType) {
+    return IntStream.range(0, entities.size())
+        .filter(i -> entities.get(i).entityType().equals(entityType))
+        .findFirst()
+        .orElseThrow();
   }
 
   @Test

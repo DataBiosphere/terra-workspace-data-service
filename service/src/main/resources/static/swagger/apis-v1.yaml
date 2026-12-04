@@ -48,24 +48,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              title: ImportRequest
-              required:
-                - type
-                - url
-              properties:
-                type:
-                  type: string
-                  enum: [ PFB, RAWLSJSON, TDRMANIFEST ]
-                  description: format of file to import
-                url:
-                  type: string
-                  format: uri
-                  description: url from which to import
-                options:
-                  type: object
-                  additionalProperties: true
-                  description: key-value pairs to configure this import. Options vary based on the import file type.
+              $ref: '#/components/schemas/ImportRequest'
       responses:
         202:
           description: Import accepted.
@@ -73,6 +56,38 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GenericJob'
+
+  /import/v1/validate:
+    post:
+      summary: Validate a URL before import
+      description: >
+        Checks a pre-signed URL before a workspace is chosen. The URL gets the same checks
+        as any import URL (absolute, https, allowed host or source, reachable);
+        For manifest URL, the manifest is read and must list at least one PFB URL.
+      operationId: preprocessValidationV1
+      tags:
+        - Import
+      requestBody:
+        description: >
+          The same request body as an import. For type PFBMANIFEST the URL is a manifest JSON and
+          the manifest is read and checked; for any other type only the URL checks run.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImportRequest'
+      responses:
+        200:
+          description: The URL (and, for PFBMANIFEST, the manifest) is valid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidateImportResponse'
+        400:
+          description: >
+            The type or URL is missing, the URL is not allowed or not reachable, or (for
+            PFBMANIFEST) the manifest cannot be read or does not list any PFB URLs. The response
+            says which.
 
   ##############################
   # Job APIs
@@ -578,6 +593,36 @@ components:
           format: date-time
         errorMessage:
           type: string
+    ValidateImportResponse:
+      type: object
+      required:
+        - url
+      properties:
+        url:
+          type: string
+          format: uri
+          description: the URL that was validated, as given in the request
+    ImportRequest:
+      type: object
+      title: ImportRequest
+      required:
+        - type
+        - url
+      properties:
+        type:
+          type: string
+          enum: [ PFB, PFBMANIFEST, RAWLSJSON, TDRMANIFEST ]
+          description: >
+            format of file to import. PFBMANIFEST is a manifest JSON listing several PFB files,
+            all imported as one job.
+        url:
+          type: string
+          format: uri
+          description: url from which to import
+        options:
+          type: object
+          additionalProperties: true
+          description: key-value pairs to configure this import. Options vary based on the import file type.
     NamedExpression:
       type: object
       properties:

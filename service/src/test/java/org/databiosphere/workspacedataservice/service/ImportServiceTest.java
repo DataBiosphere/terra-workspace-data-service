@@ -32,6 +32,7 @@ import org.databiosphere.workspacedataservice.dao.SchedulerDao;
 import org.databiosphere.workspacedataservice.dao.WorkspaceRepository;
 import org.databiosphere.workspacedataservice.dataimport.ImportJobInput;
 import org.databiosphere.workspacedataservice.dataimport.pfb.PfbQuartzJob;
+import org.databiosphere.workspacedataservice.dataimport.pfbmanifest.PfbManifestQuartzJob;
 import org.databiosphere.workspacedataservice.dataimport.tdr.TdrManifestImportOptions;
 import org.databiosphere.workspacedataservice.dataimport.tdr.TdrManifestQuartzJob;
 import org.databiosphere.workspacedataservice.generated.GenericJobServerModel;
@@ -146,7 +147,8 @@ class ImportServiceTest extends ControlPlaneTestBase {
   private static Stream<Arguments> provideImplementationClasses() {
     return Stream.of(
         Arguments.of(TypeEnum.TDRMANIFEST, TdrManifestQuartzJob.class),
-        Arguments.of(TypeEnum.PFB, PfbQuartzJob.class));
+        Arguments.of(TypeEnum.PFB, PfbQuartzJob.class),
+        Arguments.of(TypeEnum.PFBMANIFEST, PfbManifestQuartzJob.class));
   }
 
   // does createSchedulable use the correct implementation class for each import type?
