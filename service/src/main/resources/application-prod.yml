@@ -36,6 +36,8 @@ twds:
         requiredAuthDomainGroups:
       - urls:
           - ^https:\/\/s3\.amazonaws\.com\/edu-ucsc-gi-platform-anvil-prod-storage-anvilprod\.us-east-1\/
+          - ^https:\/\/s3\.amazonaws\.com\/edu-ucsc-gi-platform-anvil-prod-storage-anvilprod1\.us-east-1\/
+          - ^https:\/\/s3\.amazonaws\.com\/edu-ucsc-gi-platform-anvil-prod-storage-anvilprod2\.us-east-1\/
         requirePrivateWorkspace: true
         requireProtectedDataPolicy: true
         requiredAuthDomainGroups:
