@@ -81,7 +81,7 @@ public class DefaultImportValidator implements ImportValidator {
   }
 
   public void validateImport(
-      ImportRequestServerModel importRequest, WorkspaceId destinationWorkspaceId) {
+    ImportRequestServerModel importRequest, WorkspaceId destinationWorkspaceId) {
     TypeEnum importType = importRequest.getType();
     Set<String> schemesSupportedForImportType =
         SUPPORTED_URL_SCHEMES_BY_IMPORT_TYPE.getOrDefault(importType, emptySet());
@@ -97,10 +97,12 @@ public class DefaultImportValidator implements ImportValidator {
       throw new ValidationException("Files may not be imported from %s URLs.".formatted(urlScheme));
     }
 
+    // Validates allowed host (not for s3 buckets)
     boolean isHostAllowed =
         getAllowedHosts(importRequest).stream()
             .anyMatch(allowedHost -> allowedHost.matcher(importUrl.getHost()).matches());
 
+    // Validates sources such as s3 buckets
     boolean isUrlAllowed =
         sourceUrlPatterns.stream()
             .anyMatch(urlPattern -> urlPattern.matcher(importUrl.toString()).find());
