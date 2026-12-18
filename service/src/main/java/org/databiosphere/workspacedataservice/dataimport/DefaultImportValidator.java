@@ -107,7 +107,7 @@ public class DefaultImportValidator implements ImportValidator {
         sourceUrlPatterns.stream()
             .anyMatch(urlPattern -> urlPattern.matcher(importUrl.toString()).find());
 
-    // If URL is not specifically allow-listed in neither allowed-hosts or
+    // If URL is not specifically allow-listed in either allowed-hosts or
     // protection required list, then it's not allowed.
     if (!isHostAllowed && !isUrlAllowed) {
       throw new ValidationException(
