@@ -1,16 +1,22 @@
 package org.databiosphere.workspacedataservice.controller;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.net.URI;
+import java.util.Arrays;
 import java.util.UUID;
 import org.databiosphere.workspacedataservice.TestUtils;
 import org.databiosphere.workspacedataservice.dao.WorkspaceRepository;
 import org.databiosphere.workspacedataservice.generated.CollectionServerModel;
 import org.databiosphere.workspacedataservice.generated.GenericJobServerModel;
 import org.databiosphere.workspacedataservice.generated.ImportRequestServerModel;
+import org.databiosphere.workspacedataservice.generated.ImportSourceGroupServerModel;
+import org.databiosphere.workspacedataservice.generated.ImportUrlSourceServerModel;
 import org.databiosphere.workspacedataservice.service.CollectionService;
 import org.databiosphere.workspacedataservice.shared.model.CollectionId;
 import org.databiosphere.workspacedataservice.shared.model.WorkspaceId;
@@ -67,5 +73,33 @@ class ImportControllerMockMvcTest extends MockMvcTestBase {
 
     // and the API response should be a valid GenericJobServerModel
     assertDoesNotThrow(() -> fromJson(mvcResult, GenericJobServerModel.class));
+  }
+
+  @Test
+  void listAllowedHosts() throws Exception {
+    MvcResult mvcResult =
+        mockMvc.perform(get("/import/v1/allowed-hosts")).andExpect(status().isOk()).andReturn();
+
+    ImportUrlSourceServerModel[] allowedHosts =
+        fromJson(mvcResult, ImportUrlSourceServerModel[].class);
+    // from twds.data-import.allowed-hosts in application.yml
+    assertTrue(
+        Arrays.stream(allowedHosts)
+            .anyMatch(
+                source ->
+                    source.getType() == ImportUrlSourceServerModel.TypeEnum.HTTP
+                        && "anvil.gi.ucsc.edu".equals(source.getHost())));
+  }
+
+  @Test
+  void listImportSources() throws Exception {
+    MvcResult mvcResult =
+        mockMvc.perform(get("/import/v1/sources")).andExpect(status().isOk()).andReturn();
+
+    ImportSourceGroupServerModel[] sources =
+        fromJson(mvcResult, ImportSourceGroupServerModel[].class);
+    // from twds.data-import.sources in application.yml
+    assertFalse(sources.length == 0);
+    assertTrue(Arrays.stream(sources).allMatch(group -> group.getUrls() != null));
   }
 }

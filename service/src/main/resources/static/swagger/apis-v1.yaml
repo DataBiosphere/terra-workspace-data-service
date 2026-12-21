@@ -73,6 +73,46 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GenericJob'
+  /import/v1/allowed-hosts:
+    get:
+      summary: List allowed import hosts
+      description: |
+        Lists the hosts this deployment accepts imports from with no extra workspace requirements
+        (twds.data-import.allowed-hosts). The configured regexes are converted to simple host and
+        S3 bucket entries for clients such as Terra UI; patterns that cannot be expressed that way
+        are omitted. Informational only: imports are always validated against the full regexes.
+      operationId: importAllowedHostsV1
+      tags:
+        - Import
+      responses:
+        200:
+          description: Allowed hosts.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ImportUrlSource'
+  /import/v1/sources:
+    get:
+      summary: List import sources
+      description: |
+        Lists the import source groups (twds.data-import.sources), with the workspace requirements
+        for each group. The configured URL regexes are converted to simple host and S3 bucket
+        entries for clients such as Terra UI; patterns that cannot be expressed that way are
+        omitted. Informational only: imports are always validated against the full regexes.
+      operationId: importSourcesV1
+      tags:
+        - Import
+      responses:
+        200:
+          description: Import source groups.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ImportSourceGroup'
 
   ##############################
   # Job APIs
@@ -578,6 +618,45 @@ components:
           format: date-time
         errorMessage:
           type: string
+    ImportSourceGroup:
+      type: object
+      description: A group of import sources that share the same workspace requirements.
+      required:
+        - urls
+        - requirePrivateWorkspace
+        - requireProtectedDataPolicy
+        - requiredAuthDomainGroups
+      properties:
+        urls:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportUrlSource'
+        requirePrivateWorkspace:
+          type: boolean
+        requireProtectedDataPolicy:
+          type: boolean
+        requiredAuthDomainGroups:
+          type: array
+          items:
+            type: string
+    ImportUrlSource:
+      type: object
+      description: |
+        A host or S3 bucket, in the same shape as Terra UI's UrlSource type.
+        http: matches the host and its subdomains. s3: matches the bucket in either S3 URL style;
+        with allow_partial_match, bucket is a prefix of the bucket name.
+      required:
+        - type
+      properties:
+        type:
+          type: string
+          enum: [ http, s3 ]
+        host:
+          type: string
+        bucket:
+          type: string
+        allow_partial_match:
+          type: boolean
     NamedExpression:
       type: object
       properties:

@@ -35,6 +35,10 @@ paths:
   ##############################
   /{instanceUuid}/import/v1:
     $ref: 'apis-v1.yaml#/paths/~1{instanceUuid}~1import~1v1'
+  /import/v1/allowed-hosts:
+    $ref: 'apis-v1.yaml#/paths/~1import~1v1~1allowed-hosts'
+  /import/v1/sources:
+    $ref: 'apis-v1.yaml#/paths/~1import~1v1~1sources'
 
   ##############################
   # Job APIs
