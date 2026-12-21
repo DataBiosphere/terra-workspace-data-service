@@ -7,11 +7,11 @@ twds:
   data-import:
     allowed-hosts:
       - service\.prod\.anvil\.gi\.ucsc\.edu
-      - .*\.singlecell\.gi\.ucsc\.edu
-      - .*gen3\.biodatacatalyst\.nhlbi\.nih\.gov
-      - .*service\.azul\.data\.humancellatlas\.org
-      - .*redcaptest\.vumc\.org
-      - .*redcap\.vumc\.org
+      - ([a-z0-9-]+\.)+singlecell\.gi\.ucsc\.edu
+      - ([a-z0-9-]+\.)*gen3\.biodatacatalyst\.nhlbi\.nih\.gov
+      - ([a-z0-9-]+\.)*service\.azul\.data\.humancellatlas\.org
+      - ([a-z0-9-]+\.)*redcaptest\.vumc\.org
+      - ([a-z0-9-]+\.)*redcap\.vumc\.org
     sources:
       - urls:
           # anvil data is in TDR now, these are the old URLs

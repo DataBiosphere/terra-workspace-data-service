@@ -150,9 +150,9 @@ twds:
     connectivity-check-enabled: false
     allowed-hosts:
       - anvil\.gi\.ucsc\.edu
-      - .*\.singlecell\.gi\.ucsc\.edu
-      - .*gen3\.biodatacatalyst\.nhlbi\.nih\.gov
-      - .*service\.azul\.data\.humancellatlas\.org
+      - ([a-z0-9-]+\.)+singlecell\.gi\.ucsc\.edu
+      - ([a-z0-9-]+\.)*gen3\.biodatacatalyst\.nhlbi\.nih\.gov
+      - ([a-z0-9-]+\.)*service\.azul\.data\.humancellatlas\.org
     sources:
       - urls:
           # anvil
